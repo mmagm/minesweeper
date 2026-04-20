@@ -1,184 +1,123 @@
-# coding: utf-8
-
-import argparse
-import curses
-
+import pygame
 from board import Board
-
 from game import GameState
+from gui import Renderer, EventHandler
+from gui.state_machine import GameStateMachine, State
 
 
-class MineSweeper:
-    def __init__(self, stdscr, rows, cols, mines):
-        self.board = Board(rows, cols, mines)
-        self.board.calculate()
-        self.game = GameState(self.board)
+LEVELS = {
+    '1': {'rows': 9, 'cols': 9, 'mines': 10, 'cell_size': 40, 'name': 'Beginner'},
+    '2': {'rows': 16, 'cols': 16, 'mines': 40, 'cell_size': 28, 'name': 'Intermediate'},
+    '3': {'rows': 16, 'cols': 30, 'mines': 99, 'cell_size': 24, 'name': 'Expert'},
+}
 
-        self.game_over = False
-        self.board_pos = self.game.get_random_blank_cell()
-        self.stdscr = stdscr
-
-        self._init_colors()
-
-        self.stdscr.clear()
-        curses.curs_set(2)
-        self.redraw()
-
-    def _init_colors(self):
-        curses.start_color()
-        curses.use_default_colors()
-
-        # closed: black foreground
-        curses.init_pair(0, curses.COLOR_BLACK, curses.COLOR_BLACK)
-
-        # opened nums
-        curses.init_pair(1, 21,  curses.COLOR_WHITE)
-        curses.init_pair(2, 76,  curses.COLOR_WHITE)
-        curses.init_pair(3, 1,  curses.COLOR_WHITE)
-        curses.init_pair(4, 99, curses.COLOR_WHITE)
-        curses.init_pair(5, 11,  curses.COLOR_WHITE)
-        curses.init_pair(6, 45,  curses.COLOR_WHITE)
-        curses.init_pair(7, 6,   curses.COLOR_WHITE)
-        curses.init_pair(8, 8,   curses.COLOR_WHITE)
-
-        # opened blank
-        curses.init_pair(9, curses.COLOR_BLACK, curses.COLOR_WHITE)
-
-        # marked
-        curses.init_pair(10, curses.COLOR_RED, curses.COLOR_BLACK)
-        curses.init_pair(11, curses.COLOR_RED, curses.COLOR_WHITE)
-
-        # lines
-        curses.init_pair(12, curses.COLOR_WHITE, curses.COLOR_BLACK)
-
-    def redraw(self):
-        self.stdscr.move(0, 0)
-
-        # for x in range(0, self.board.rows):
-
-        tl = 0
-        tr = 1
-        bl = 2
-        br = 3
-
-        corners = ['┌', '┐', '└', '┘']
-
-        hor = 0
-        ver = 1
-        lines = ['─', '│']
-
-        self.stdscr.addstr(0, 0, corners[tl])
-        for x in range(1, 2 * (self.board.cols + 1)):
-            self.stdscr.addstr(0, x, lines[hor], curses.color_pair(12))
-        self.stdscr.addstr(0, 2 * self.board.cols + 2, corners[tr])
-
-        for x in range(0, self.board.rows):
-            self.stdscr.addstr(x + 1, 0, lines[ver], curses.color_pair(12))
-            for y in range(0, self.board.cols):
-                pair = 0
-                cell = self.board.cell(x, y)
-                if cell.is_showed():
-                    if cell.is_mined():
-                        pair = 11
-                    elif cell.is_valued():
-                        pair = cell.number_of_mines()
-                    else:
-                        pair = 9
-                elif cell.is_marked():
-                    pair = 10
-
-                self.stdscr.addstr(x + 1, 2 * (y + 1), str(cell),
-                                   curses.color_pair(pair))
-                self.stdscr.addstr(x + 1, 2 * (y + 1) + 1, " ",
-                                   curses.color_pair(pair))
-            self.stdscr.addstr(x + 1, 2 * self.board.cols + 2, lines[ver],
-                               curses.color_pair(12))
-
-        self.stdscr.addstr(self.board.rows + 1, 0, corners[bl])
-        self.stdscr.addstr(self.board.rows + 1, 1, lines[hor])
-        for x in range(0, self.board.cols):
-            self.stdscr.addstr(self.board.rows + 1, 2 * x + 2, lines[hor],
-                               curses.color_pair(12))
-            self.stdscr.addstr(self.board.rows + 1, 2 * x + 3, lines[hor],
-                               curses.color_pair(12))
-        self.stdscr.addstr(self.board.rows + 1, 2 * self.board.cols + 2,
-                           corners[br])
-
-        self.move_cursor()
-        self.stdscr.refresh()
-
-    def move_cursor(self):
-        self.stdscr.move(self.board_pos[0] + 1, 2 * (self.board_pos[1] + 1))
-
-    def run(self):
-        while True:
-            key = self.stdscr.getch()
-
-            if key == ord('q'):
-                break
-            elif key == curses.KEY_RIGHT:
-                if self.board_pos[1] == self.board.cols - 1:
-                    self.board_pos = (self.board_pos[0], 0)
-                else:
-                    self.board_pos = (self.board_pos[0], self.board_pos[1] + 1)
-                self.move_cursor()
-            elif key == curses.KEY_LEFT:
-                if self.board_pos[1] == 0:
-                    self.board_pos = (self.board_pos[0], self.board.cols - 1)
-                else:
-                    self.board_pos = (self.board_pos[0], self.board_pos[1] - 1)
-                self.move_cursor()
-            elif key == curses.KEY_DOWN:
-                if self.board_pos[0] == self.board.rows - 1:
-                    self.board_pos = (0, self.board_pos[1])
-                else:
-                    self.board_pos = (self.board_pos[0] + 1, self.board_pos[1])
-                self.move_cursor()
-            elif key == curses.KEY_UP:
-                if self.board_pos[0] == 0:
-                    self.board_pos = (self.board.rows - 1, self.board_pos[1])
-                else:
-                    self.board_pos = (self.board_pos[0] - 1, self.board_pos[1])
-                self.move_cursor()
-            elif key == ord(' '):
-                self.game.open_cell(self.board_pos[0], self.board_pos[1])
-                self.redraw()
-                if self.game.is_game_over():
-                    self.game_over = True
-                    break
-            elif key == ord('m'):
-                self.game.mark_cell(self.board_pos[0], self.board_pos[1])
-                self.redraw()
-            elif key == ord('d'):
-                self.game.discover_cell(self.board_pos[0], self.board_pos[1])
-                self.redraw()
-                if self.game.is_game_over():
-                    self.game_over = True
-                    break
-
-        if self.game_over:
-            self.stdscr.getch()
+PANEL_HEIGHT = 40
+FOOTER_HEIGHT = 30
 
 
-def main(stdscr):
-    complexity = {
-        'easy': (12, 6, 10),
-        'medium': (20, 10, 35),
-        'hard': (26, 13, 75)
-    }
+def main():
+    pygame.init()
 
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--complexity',
-                        help='game complexity: easy|medium|hard')
-    args = parser.parse_args()
+    difficulty = '2'
+    level = LEVELS[difficulty]
+    rows, cols, mines = level['rows'], level['cols'], level['mines']
+    cell_size = level['cell_size']
 
-    c = complexity['medium']
+    screen = pygame.display.set_mode((cols * cell_size, rows * cell_size + PANEL_HEIGHT + FOOTER_HEIGHT))
+    pygame.display.set_caption('Minesweeper')
+    font = pygame.font.Font(None, 36)
+    font_small = pygame.font.Font(None, 24)
 
-    if args.complexity in complexity:
-        c = complexity[args.complexity]
+    sm = GameStateMachine()
+    board, game, renderer, event_handler = None, None, None, None
 
-    minesweeper = MineSweeper(stdscr, c[0], c[1], c[2])
-    minesweeper.run()
+    def init_game():
+        nonlocal board, game, renderer, event_handler, rows, cols, mines, cell_size
+        board = Board(rows, cols, mines)
+        board.calculate()
+        game = GameState(board)
+        renderer = Renderer(board, screen, cell_size)
+        event_handler = EventHandler(board, cell_size, PANEL_HEIGHT)
+
+    init_game()
+    clock = pygame.time.Clock()
+
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                if sm.is_idle() or sm.is_over():
+                    if event.button == 1:
+                        sm.start()
+                        init_game()
+                        cell = event_handler.get_cell_at(event.pos)
+                        if cell:
+                            game.open_cell(cell[0], cell[1])
+                elif sm.is_playing():
+                    event_handler.handle_mouse(event, game)
+
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    running = False
+                elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
+                    difficulty = str(event.key - pygame.K_0)
+                    level = LEVELS[difficulty]
+                    rows, cols, mines = level['rows'], level['cols'], level['mines']
+                    cell_size = level['cell_size']
+                    screen = pygame.display.set_mode((cols * cell_size, rows * cell_size + PANEL_HEIGHT + FOOTER_HEIGHT))
+                    sm.reset()
+                    init_game()
+                elif sm.is_over() and event.key in (pygame.K_SPACE, pygame.K_RETURN):
+                    sm.reset()
+                    init_game()
+
+        if sm.is_playing() and game.is_game_over():
+            if game.explosed:
+                game.reveal_all_mines()
+                sm.lose()
+            else:
+                sm.win()
+
+        screen.fill((100, 100, 100))
+        pygame.draw.rect(screen, (180, 180, 180), (0, PANEL_HEIGHT, screen.get_width(), rows * cell_size))
+        renderer.draw_board(getattr(game, 'exploded_pos', None), PANEL_HEIGHT)
+
+        pygame.draw.rect(screen, (80, 80, 80), (0, 0, screen.get_width(), PANEL_HEIGHT))
+
+        if sm.is_playing():
+            mines_txt = font.render(str(game.mines_left), True, (255, 255, 255))
+            level_txt = font_small.render(level['name'], True, (200, 200, 200))
+            screen.blit(mines_txt, (10, PANEL_HEIGHT // 2 - mines_txt.get_height() // 2))
+            screen.blit(level_txt, (screen.get_width() - level_txt.get_width() - 10, PANEL_HEIGHT // 2 - level_txt.get_height() // 2))
+        elif sm.state == State.WIN:
+            txt = font.render(f'YOU WIN! {sm.time_str}', True, (0, 255, 0))
+            screen.blit(txt, (10, PANEL_HEIGHT // 2 - txt.get_height() // 2))
+        elif sm.state == State.LOSE:
+            txt = font.render(f'GAME OVER! {sm.time_str}', True, (255, 0, 0))
+            screen.blit(txt, (10, PANEL_HEIGHT // 2 - txt.get_height() // 2))
+
+        footer_top = PANEL_HEIGHT + rows * cell_size
+        pygame.draw.rect(screen, (80, 80, 80), (0, footer_top, screen.get_width(), FOOTER_HEIGHT))
+
+        if sm.is_idle():
+            txt = font_small.render('Click to start  |  1/2/3 - difficulty', True, (180, 180, 180))
+            screen.blit(txt, (screen.get_width() // 2 - txt.get_width() // 2, footer_top + FOOTER_HEIGHT // 2 - txt.get_height() // 2))
+        elif sm.is_playing():
+            time_txt = font.render(f'Time: {sm.time_str}', True, (255, 255, 255))
+            screen.blit(time_txt, (10, footer_top + FOOTER_HEIGHT // 2 - time_txt.get_height() // 2))
+
+        pygame.display.flip()
+
+        if sm.is_playing():
+            sm.timer_ms += clock.tick(60)
+            if sm.timer_ms > sm.MAX_TIME_MS:
+                sm.timer_ms = sm.MAX_TIME_MS
+
+    pygame.quit()
 
 
-curses.wrapper(main)
+if __name__ == '__main__':
+    main()
