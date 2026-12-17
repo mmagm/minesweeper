@@ -1,6 +1,7 @@
 import random
 from queue import Queue
 
+
 class GameState:
     def __init__(self, board):
         self.board = board
@@ -23,7 +24,9 @@ class GameState:
                 self.exploded_pos = (x, y)
             elif cell.is_blank():
                 self._discover_cells(x, y)
-        self.is_over = self._opened == self.board.rows * self.board.cols - self.board.mines
+        self.is_over = (
+            self._opened == self.board.rows * self.board.cols - self.board.mines
+        )
 
     def mark_cell(self, x, y):
         """Mark or unmark cell"""
