@@ -2,12 +2,32 @@ import random
 import unittest
 
 from board import Board
+from cell import Cell
 
 from game import GameState
 # from view import BoardView
 
 
 class TestGame(unittest.TestCase):
+    def test_expansion_removes_flags_before_click_on_number(self):
+        board = Board(rows=1, cols=6, mines=0)
+        board.board[4] = Cell(mined=True)
+        board.mines = 1
+        board.calculate()
+        game = GameState(board)
+        game.mark_cell(0, 2)  # Blank inside the expansion
+        game.mark_cell(0, 3)  # Number on its boundary
+
+        game.open_cell(0, 0)
+
+        for col in (2, 3):
+            self.assertTrue(board.cell(0, col).is_showed())
+            self.assertFalse(board.cell(0, col).is_marked())
+        self.assertEqual(game.mines_left, 1)
+        game.discover_cell(0, 3)
+        self.assertFalse(board.cell(0, 4).is_showed())
+        self.assertFalse(game.explosed)
+
     def test_open_cell(self):
         random.seed(10)
 

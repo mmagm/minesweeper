@@ -29,6 +29,7 @@ class Cell:
         return self._value
 
     def show(self):
+        self._marked = False
         self._showed = True
 
     def mark(self):

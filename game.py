@@ -18,7 +18,7 @@ class GameState:
 
         if not (cell.is_showed() or cell.is_marked()):
             self._opened += 1
-            cell.show()
+            self._show_cell(cell)
             if cell.is_mined():
                 self.explosed = True
                 self.exploded_pos = (x, y)
@@ -27,6 +27,11 @@ class GameState:
         self.is_over = (
             self._opened == self.board.rows * self.board.cols - self.board.mines
         )
+
+    def _show_cell(self, cell):
+        if cell.is_marked():
+            self.marked_mines -= 1
+        cell.show()
 
     def mark_cell(self, x, y):
         """Mark or unmark cell"""
@@ -79,7 +84,7 @@ class GameState:
             for y in range(self.board.cols):
                 cell = self.board.cell(x, y)
                 if cell.is_mined() and not cell.is_showed():
-                    cell.show()
+                    self._show_cell(cell)
 
     def _discover_cells(self, x, y):
         visited = set()
@@ -92,7 +97,7 @@ class GameState:
                     queue.put((p[0], p[1]))
                 if cell.is_valued():
                     self._opened += 1
-                    cell.show()
+                    self._show_cell(cell)
 
         visited.add((x, y))
 
@@ -100,7 +105,7 @@ class GameState:
             (nx, ny) = queue.get()
             if (nx, ny) not in visited:
                 self._opened += 1
-                self.board.cell(nx, ny).show()
+                self._show_cell(self.board.cell(nx, ny))
                 visited.add((nx, ny))
 
                 for p in self.board.neighbors(nx, ny):
@@ -111,4 +116,4 @@ class GameState:
                                 queue.put((p[0], p[1]))
                             if cell.is_valued():
                                 self._opened += 1
-                                cell.show()
+                                self._show_cell(cell)
